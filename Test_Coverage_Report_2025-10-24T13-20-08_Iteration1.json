@@ -1,0 +1,58 @@
+diff --git a/Api/ConsumerWrapper.cs b/Api/ConsumerWrapper.cs
+--- a/Api/ConsumerWrapper.cs
++++ b/Api/ConsumerWrapper.cs
+@@ -1,15 +1,18 @@
+ using System;
+-using Confluent.Kafka;
++using Azure.Messaging.ServiceBus;
+ 
+ namespace Api 
+ {
+     public class ConsumerWrapper 
+     {
+-        private readonly IConsumer<string, string> _consumer;
++        private readonly ServiceBusClient _client;
++        private readonly ServiceBusReceiver _receiver;
+         private readonly string _topicName;
+ 
+-        public ConsumerWrapper(ConsumerConfig config, string topicName)
++        public ConsumerWrapper(string connectionString, string topicName)
+         {
++            if (string.IsNullOrEmpty(connectionString))
++                throw new ArgumentNullException(nameof(connectionString));
++
+             if (string.IsNullOrEmpty(topicName))
+                 throw new ArgumentException("Topic name cannot be empty", nameof(topicName));
+ 
+-            _consumer = new ConsumerBuilder<string, string>(config).Build();
+-            _consumer.Subscribe(topicName);
++            _client = new ServiceBusClient(connectionString);
++            _receiver = _client.CreateReceiver(topicName);
+             _topicName = topicName;
+         }
+ 
+-        public string readMessage()
++        public async Task<string> ReadMessageAsync(CancellationToken cancellationToken = default)
+         {
+-            var consumeResult = _consumer.Consume();
+-
+-            if (consumeResult == null)
+-                throw new InvalidOperationException("No message available");
++            var message = await _receiver.ReceiveMessageAsync(cancellationToken);
+ 
+-            return consumeResult.Value;
++            if (message == null)
++                throw new InvalidOperationException("No message available");
++
++            return message.Body.ToString();
+         }
+ 
+         public void Dispose()
+         {
+-            _consumer?.Close();
+-            _consumer?.Dispose();
++            _receiver?.DisposeAsync();
++            _client?.DisposeAsync();
+         }
+     }
+ }
